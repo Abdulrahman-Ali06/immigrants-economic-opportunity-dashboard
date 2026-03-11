@@ -1,0 +1,353 @@
+---
+title: "Immigrants and Economic Opportunity Dashboard"
+author: "Group BH-5"
+date: "3/8/2026"
+format:
+  dashboard:
+    theme: cosmo
+    embed-resources: true
+---
+
+```{r}
+#| echo: true
+#| warning: false
+#| message: false
+#| results: false
+
+library(dplyr)
+library(readxl)
+library(ggplot2)
+library(plotly)
+```
+
+
+```{r}
+#| echo: true
+#| warning: false
+#| message: false
+#| results: false
+
+r0501_raw <- read_excel("R0501.xlsx.xlsx", skip = 8)
+
+r0501 <- r0501_raw |>
+  select(GEOGRAPHY, `ESTIMATE...3`) |>
+  rename(
+    state = GEOGRAPHY,
+    pct_foreign_born = `ESTIMATE...3`
+  ) |>
+  filter(!is.na(state)) |>
+  filter(state %in% c(state.name, "District of Columbia"))
+
+r1701_raw <- read_excel("R1701.xlsx.xlsx", skip = 8)
+
+r1701 <- r1701_raw |>
+  select(GEOGRAPHY, `ESTIMATE...3`) |>
+  rename(
+    state = GEOGRAPHY,
+    poverty_rate = `ESTIMATE...3`
+  ) |>
+  filter(!is.na(state)) |>
+  filter(state %in% c(state.name, "District of Columbia"))
+
+r1901_raw <- read_excel("R1901.xlsx.xlsx", skip = 8)
+
+r1901 <- r1901_raw |>
+  select(GEOGRAPHY, `ESTIMATE...3`) |>
+  rename(
+    state = GEOGRAPHY,
+    median_household_income = `ESTIMATE...3`
+  ) |>
+  filter(!is.na(state)) |>
+  filter(state %in% c(state.name, "District of Columbia"))
+
+acs_data <- r0501 |>
+  left_join(r1701, by = "state") |>
+  left_join(r1901, by = "state")
+```
+
+
+```{r}
+#| echo: true
+#| warning: false
+#| message: false
+#| results: false
+
+bea_raw <- read.csv("SAINC1.csv.csv", skip = 3, check.names = FALSE)
+
+bea_data <- bea_raw |>
+  filter(LineCode == 3) |>
+  select(GeoName, `2024`) |>
+  rename(
+    state = GeoName,
+    per_capita_income = `2024`
+  ) |>
+  mutate(
+    state = ifelse(state == "Alaska *", "Alaska", state),
+    state = ifelse(state == "Hawaii *", "Hawaii", state)
+  ) |>
+  filter(state %in% c(state.name, "District of Columbia"))
+```
+
+
+```{r}
+#| echo: true
+#| warning: false
+#| message: false
+#| results: false
+
+combined_data <- acs_data |>
+  left_join(bea_data, by = "state") |>
+  filter(!is.na(pct_foreign_born)) |>
+  filter(!is.na(poverty_rate)) |>
+  filter(!is.na(median_household_income)) |>
+  filter(!is.na(per_capita_income)) |>
+  mutate(
+    income_gap = median_household_income - per_capita_income,
+    immigrant_group = ifelse(pct_foreign_born >= 15, "Higher", "Lower")
+  )
+
+summary_data <- combined_data |>
+  group_by(immigrant_group) |>
+  summarize(
+    avg_poverty_rate = mean(poverty_rate),
+    avg_household_income = mean(median_household_income),
+    avg_per_capita_income = mean(per_capita_income)
+  )
+```
+
+
+
+
+# Overview
+
+## Row {height=35%}
+
+### Project Overview
+
+While immigration tends to be a singular topic for discussion across the nation, the opportunities for immigrants can vary significantly from place to place. For the purposes of this project, we decided to explore the possibility that geography could be a factor for immigrants’ economic opportunities across the United States. Rather than viewing immigrants as a singular entity with a singular outcome, this dashboard will attempt to compare the states to see how the share of immigrants living in poverty or the level of income differs from place to place.
+
+The idea for the project began with a simple question: does place matter for immigrants’ opportunities? Some states may have a stronger or weaker job market or pay level than others. By examining the states as a whole, we can see that economic outcomes do not occur uniformly across the nation.
+
+### Topic Image
+
+![](us-map.png){width="100%"}
+
+### Big Picture Questions
+
+1. **Is percent foreign-born related to median household income across states?**
+
+2. **How do higher-immigrant-share states compare to lower-immigrant-share states in poverty and income?**
+
+3. **Which states stand out most when comparing immigrant share and economic outcomes?**
+
+## Row {height=65%}
+
+### Why This Topic Matters
+
+This topic is important because immigration remains a significant phenomenon in the United States, influencing its social and economic development. According to the Migration Policy Institute, the United States has the largest foreign-born population size in the world, with more than 47.8 million immigrants as of 2023. Therefore, the topic of immigration remains crucial to the United States and its inhabitants, making it an essential subject to understand the concept of opportunity, inequality, and the association between population and everyday life. [Outside source: Migration Policy Institute](https://www.migrationpolicy.org/content/who-is-us-immigrant)
+
+We chose this project because we think the current discussions on immigration are mainly general and do not focus on the differences between states. Therefore, the dashboard provides a good platform to visualize the data and identify some trends that might not be visible when considering the data for the whole country. Although the dashboard does not seek to establish the cause and effect of any economic phenomenon, it seeks to determine whether some economic phenomena are more common among states with high immigrant populations.
+
+### Data Sources
+We combined two public datasets for this project. The first source comes from the U.S. Census Bureau’s American Community Survey, which is an ongoing national survey that provides detailed social and economic information about the population. We used ACS-based state tables to capture percent foreign-born, poverty rate, and median household income. [ACS source](https://www.census.gov/programs-surveys/acs.html) and [ACS foreign-born tables](https://www.census.gov/topics/population/foreign-born/guidance/acs-guidance/acs-by-subject.html) 
+
+The second source comes from the Bureau of Economic Analysis Personal Income by State data. We used this source for per capita personal income so we could add another economic measure to the dashboard. BEA explains that these state income estimates are widely used to compare economic well-being across states. [BEA source](https://www.bea.gov/data/income-saving/personal-income-by-state)
+
+### Ethics and Limitations
+
+However, there are also important limitations to this analysis. Firstly, the analysis presented here is based on averages for the state as a whole. As a result, we cannot see the experiences of every immigrant community or every single person. Secondly, the analysis presented here demonstrates relationships between variables. Just because a state’s share of immigrants is high and its level of income is also high does not necessarily mean that the former caused the latter.
+
+Finally, there are ethical considerations to be taken into account. Immigration statistics can be used to make a simplification of the lives of immigrants or to view immigrants as merely statistics. Because of this, we want to be careful not to make claims that go beyond what the statistics can really support. We believe that this analysis should be seen as a starting point for exploration rather than a conclusion about immigrants or any particular state.
+
+
+# Question 1
+
+## Row
+
+### Question 1
+
+For this question, we wanted to see whether states with a higher percent of foreign-born residents also tend to have a higher median household income.
+
+A scatterplot is useful here because it compares two numerical variables at the same time and helps show whether there is a general pattern.
+
+### Scatterplot
+
+```{r}
+p1 <- ggplot(combined_data, aes(x = pct_foreign_born, y = median_household_income)) +
+  geom_point() +
+  labs(
+    title = "Foreign-Born Population and Household Income",
+    x = "Percent foreign-born",
+    y = "Median household income"
+  )
+
+ggplotly(p1)
+```
+
+### Takeaway
+
+This graph suggests a positive relationship between percent foreign-born and median household income. In general, states with a higher percent of foreign-born residents often seem to have higher household incomes, although the pattern is not perfect.
+
+
+
+# Question 2
+
+## Row
+
+### Question 2
+
+For this problem, we wanted to look at the states with higher immigrant share and states with lower immigrant share. This helps to see if the two groups are different from each other when you look at the income and poverty levels.
+
+We used ifelse() inside mutate() to create the immigrant_group column. This helped me split the states into two groups for comparison.
+
+We chose to use the grouped summary data because it makes the comparison easier to see.
+
+### Average Household Income by Group
+
+```{r}
+ggplot(summary_data, aes(x = immigrant_group, y = avg_household_income, fill = immigrant_group)) +
+  geom_col() +
+  labs(
+    title = "Average Household Income by Immigrant Group",
+    x = "Immigrant group",
+    y = "Average household income",
+    fill = "Immigrant group"
+  )
+```
+## Row
+
+### Average Poverty Rate by Group
+
+```{r}
+
+ggplot(summary_data, aes(x = immigrant_group, y = avg_poverty_rate, fill = immigrant_group)) +
+  geom_col() +
+  labs(
+    title = "Average Poverty Rate by Immigrant Group",
+    x = "Immigrant group",
+    y = "Average poverty rate",
+    fill = "Immigrant group"
+  )
+```
+### Takeaway
+
+These bar charts suggest that states in the higher immigrant group tend to have higher average household incomes. They also show that the poverty rates between the two groups are fairly close, with the higher immigrant group being slightly lower in this dataset.
+
+
+# Question 3
+
+## Row
+
+### Question 3
+
+For this question, we wanted to see which states stand out the most in percent foreign-born. This is useful because it helps identify the states that are far above the others in immigrant share.
+
+We used `arrange()` and `slice_head()` here so we could sort the data and focus on the top states only.
+
+```{r}
+top_states <- combined_data |>
+  arrange(desc(pct_foreign_born)) |>
+  slice_head(n = 10) |>
+  select(state, pct_foreign_born)
+
+top_states
+```
+
+
+### Top 10 States by Percent Foreign-Born
+
+```{r}
+
+ggplot(top_states, aes(x = reorder(state, pct_foreign_born), y = pct_foreign_born)) +
+  geom_col() +
+  coord_flip() +
+  labs(
+    title = "Top 10 States by Percent Foreign-Born",
+    x = "State",
+    y = "Percent foreign-born"
+  )
+```
+
+
+### Takeaway 
+
+This chart shows that a small group of states has much higher foreign-born population shares than the rest. States like California, New Jersey, New York, and Florida stand out the most in this dataset.
+
+
+
+
+# Data Context
+
+## Row 
+
+### ACS Data Context
+
+The first dataset for this project is based on the U.S. Census Bureau’s 2024 ACS 1-Year Ranking Tables. Three state-level ranking tables were used for this project: R0501 for percent foreign-born, R1701 for poverty rate, and R1901 for median household income. This dataset is based on the American Community Survey, which is an ongoing survey conducted by the U.S. Census Bureau to collect information from the population of the United States.
+
+The organization responsible for creating this dataset is the U.S. Census Bureau. For this project, the ranking tables were filtered, and the working dataset had 51 records, representing the 50 states and Washington D.C. The dataset is already summarized at the state level, which is beneficial for this type of comparison.
+
+The strength of this dataset is that it is based on consistent state-level measures for the same year. However, the weakness of this dataset is that it is based on state averages, which cannot be broken down into more detailed information.
+
+[ACS main source](https://www.census.gov/programs-surveys/acs.html)
+
+[ACS ranking tables source](https://www.census.gov/data/tables/time-series/demo/foreign-born/ranking-tables.html)
+
+
+### Why the ACS Data Helps
+
+
+This data is useful because it has information directly related to immigrants and the economy, which is easily comparable for different states. However, it is limited because it cannot provide information regarding the reasons behind the differences between the states. It is best for pattern identification.
+
+
+## Row
+
+### BEA Data Context
+
+
+The second dataset was obtained from the Bureau of Economic Analysis Personal Income by State data set. The BEA provides personal income data that can be used to make comparisons between states to understand economic differences. We used the per capita personal income values provided by the BEA's Personal Income by State data set for the year 2024 to create another layer of information that can be used to make comparisons with median household income and poverty rates.
+
+The organization that provided the data set used to create this dashboard was the US Bureau of Economic Analysis. This data set had the same number of records as the previous one, with 51 records representing the 50 states and the District of Columbia. The data set provided information that can be used to make economic comparisons between states with the per capita personal income values based on dividing the total personal income by the population.
+
+One weakness of the sample is that while it provides a measure that can be used to make economic comparisons between states, it does not provide information on how the population within a state is distributed.
+
+[BEA Personal Income by State source](https://www.bea.gov/data/income-saving/personal-income-by-state)
+
+
+### Why the BEA Data Helps
+
+This data set is useful because it provides yet another measure of the economy, which is not the same as the median household income measure. It provides a more complete picture when the two are considered together. However, it should be noted that the data set provides yet another simplification of the economy into a single measure per state. Therefore, it should be used with caution and within the limitations of the state averages.
+
+
+# Conclusion
+
+## Row 
+
+### Main Takeaways
+
+
+This dashboard provides three key findings. Firstly, states with higher percent foreign-born residents appear to have higher median household income levels. This can be seen from the scatterplot provided in Question 1, which showed a general trend upwards, although not all states fit the pattern perfectly.
+
+Secondly, the grouped comparison revealed that states with higher percent immigrant-share have higher average household income levels than states with lower percent immigrant-share levels. However, the poverty rates were relatively close between the two groups, with the states with higher percent immigrant-share having lower rates than the states with lower percent immigrant-share levels. This provides an answer to the second big picture question because it reveals that states with higher percent immigrant-share levels are not correlated with lower economic levels.
+
+Finally, the states with higher percent foreign-born levels were clearly visible on the dashboard. California, New Jersey, New York, and Florida were among the states with the higher levels of percent immigrant-share. This provides an answer to the third big picture question because it reveals that the immigrant populations are not evenly distributed throughout the United States.
+
+### Group Summary Table
+
+```{r}
+summary_data
+```
+
+## Row 
+
+### Interpreting the Results
+
+In general, this dashboard appears to indicate that geography is important to think about when it comes to the population of immigrants and economic factors. While the results do not necessarily demonstrate that the share of immigrants directly influences income level, it is clear that the states vary significantly. States with larger shares of immigrants tended to have more average income, though the level of poverty was less significant than one might expect.
+
+We do not necessarily believe this dashboard is a completely unbiased assessment of the level of opportunity for immigrants. In a way, it may actually overrepresent the level of opportunity. For example, it is possible for a state to have a high level of income but still experience poverty at the local level. On the other hand, it may also underestimate the level of opportunity, as it does not demonstrate the level of jobs, education level, or industry. As such, it is more appropriate to say this is a general overview of the states, rather than necessarily the experiences of immigrants.
+
+
+### Future Directions and Tools Used
+
+If this project were to be continued, We would want to include more detailed data at the city or county level. This would make it easier to compare the differences within the state rather than just the state average. We would also want to include more variables such as education level, employment level, housing costs, or cost of living. This would provide a complete picture of the economic opportunities available. 
+The major tools we utilized in the project include filter(), left_join(), mutate(), summarize(), arrange(), slice_head(), geom_point(), geom_col(), and coord_flip(). In addition, we utilized ifelse() as a transformation tool to create the immigrant_group variable. This was important as it enabled us to separate states into different categories with respect to their immigrant shares without having to create different datasets. We learned how to use this tool from practicing in class and referring to R examples during the development of the grouped comparison.
+---
